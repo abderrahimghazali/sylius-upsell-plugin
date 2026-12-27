@@ -84,9 +84,9 @@ final class FbtController extends AbstractController
         foreach (array_unique(array_filter($variantCodes, 'is_string')) as $variantCode) {
             $variant = $suggested[$variantCode] ?? null;
             if (
-                null === $variant ||
-                null === $variant->getChannelPricingForChannel($channel)?->getPrice() ||
-                !$this->availabilityChecker->isStockAvailable($variant)
+                null === $variant
+                || null === $variant->getChannelPricingForChannel($channel)?->getPrice()
+                || !$this->availabilityChecker->isStockAvailable($variant)
             ) {
                 continue;
             }
