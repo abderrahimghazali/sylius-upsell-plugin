@@ -75,18 +75,16 @@ final class FrequentlyBoughtTogetherResolverTest extends TestCase
 
         $relation = $this->createMock(UpsellRelation::class);
         $relation->method('getRelatedProduct')->willReturn($relatedProduct);
-        $relation->method('getDiscount')->willReturn(10);
 
         $this->upsellRelationRepository
             ->method('findBySourceProduct')
-            ->with($sourceProduct, 4)
+            ->with($sourceProduct, 3)
             ->willReturn([$relation]);
 
         $result = $this->resolver->resolve($sourceProduct);
 
         self::assertCount(1, $result);
-        self::assertSame($relatedProduct, $result[0]['product']);
-        self::assertSame(10, $result[0]['discount']);
+        self::assertSame($relatedProduct, $result[0]);
     }
 
     public function testFallsBackToAlgorithmicWhenNoManualRelations(): void
@@ -126,7 +124,7 @@ final class FrequentlyBoughtTogetherResolverTest extends TestCase
 
         $this->upsellRelationRepository
             ->method('findCoPurchasedProducts')
-            ->with($sourceProduct, 3, 4)
+            ->with($sourceProduct, 3, 3)
             ->willReturn([
                 ['product_id' => 42, 'purchase_count' => 10],
             ]);
@@ -139,8 +137,7 @@ final class FrequentlyBoughtTogetherResolverTest extends TestCase
         $result = $this->resolver->resolve($sourceProduct);
 
         self::assertCount(1, $result);
-        self::assertSame($relatedProduct, $result[0]['product']);
-        self::assertNull($result[0]['discount']);
+        self::assertSame($relatedProduct, $result[0]);
     }
 
     public function testReturnsEmptyWhenFallbackDisabled(): void
@@ -204,11 +201,9 @@ final class FrequentlyBoughtTogetherResolverTest extends TestCase
 
         $relation1 = $this->createMock(UpsellRelation::class);
         $relation1->method('getRelatedProduct')->willReturn($enabledProduct);
-        $relation1->method('getDiscount')->willReturn(null);
 
         $relation2 = $this->createMock(UpsellRelation::class);
         $relation2->method('getRelatedProduct')->willReturn($disabledProduct);
-        $relation2->method('getDiscount')->willReturn(5);
 
         $this->upsellRelationRepository
             ->method('findBySourceProduct')
@@ -217,6 +212,6 @@ final class FrequentlyBoughtTogetherResolverTest extends TestCase
         $result = $this->resolver->resolve($sourceProduct);
 
         self::assertCount(1, $result);
-        self::assertSame($enabledProduct, $result[0]['product']);
+        self::assertSame($enabledProduct, $result[0]);
     }
 }

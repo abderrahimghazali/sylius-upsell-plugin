@@ -5,23 +5,31 @@ declare(strict_types=1);
 namespace Abderrahim\SyliusUpsellPlugin\Controller\Shop;
 
 use Abderrahim\SyliusUpsellPlugin\Entity\UpsellImpression;
-use Abderrahim\SyliusUpsellPlugin\Repository\UpsellOfferRepository;
 use Abderrahim\SyliusUpsellPlugin\Service\UpsellAnalyticsService;
 use Doctrine\ORM\EntityManagerInterface;
 use Sylius\Component\Channel\Context\ChannelContextInterface;
+use Sylius\Component\Core\Model\ChannelInterface;
+use Sylius\Component\Core\Model\ProductInterface;
+use Sylius\Component\Core\Repository\ProductRepositoryInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
+/**
+ * Records that the FBT section was shown. Acceptance is recorded server-side by FbtController,
+ * and cart offer impressions by PostPurchaseController.
+ */
 final class ImpressionController extends AbstractController
 {
-    private const ALLOWED_TYPES = [UpsellImpression::TYPE_FBT, UpsellImpression::TYPE_POST_PURCHASE];
+    public const SESSION_KEY = 'upsell_fbt_impressions';
+
     private const MAX_IMPRESSIONS_PER_SESSION = 20;
 
+    /** @param ProductRepositoryInterface<ProductInterface> $productRepository */
     public function __construct(
         private readonly UpsellAnalyticsService $analyticsService,
-        private readonly UpsellOfferRepository $offerRepository,
+        private readonly ProductRepositoryInterface $productRepository,
         private readonly ChannelContextInterface $channelContext,
         private readonly EntityManagerInterface $entityManager,
     ) {}
@@ -34,53 +42,43 @@ final class ImpressionController extends AbstractController
             return new JsonResponse(['error' => 'Invalid CSRF token'], Response::HTTP_FORBIDDEN);
         }
 
-        // Rate limit: max impressions per session
-        $session = $request->getSession();
-        $count = (int) $session->get('upsell_impression_count', 0);
-        if ($count >= self::MAX_IMPRESSIONS_PER_SESSION) {
-            return new JsonResponse(['error' => 'Rate limit exceeded'], Response::HTTP_TOO_MANY_REQUESTS);
-        }
-
         $data = json_decode($request->getContent(), true);
 
-        if (!\is_array($data) || empty($data['type']) || empty($data['productCode'])) {
+        if (!\is_array($data) || !\is_string($data['productCode'] ?? null) || '' === $data['productCode']) {
             return new JsonResponse(['error' => 'Invalid data'], Response::HTTP_BAD_REQUEST);
         }
 
-        $type = $data['type'];
+        $productCode = $data['productCode'];
 
-        if (!\in_array($type, self::ALLOWED_TYPES, true)) {
-            return new JsonResponse(['error' => 'Invalid type'], Response::HTTP_BAD_REQUEST);
+        // One impression per product per session
+        $session = $request->getSession();
+        $impressions = $session->get(self::SESSION_KEY, []);
+        if (isset($impressions[$productCode])) {
+            return new JsonResponse(['impressionId' => $impressions[$productCode]]);
         }
 
-        $productCode = substr((string) $data['productCode'], 0, 255);
-        $orderToken = isset($data['orderToken']) ? substr((string) $data['orderToken'], 0, 255) : null;
-        $channelCode = $this->channelContext->getChannel()->getCode() ?? '';
+        if (\count($impressions) >= self::MAX_IMPRESSIONS_PER_SESSION) {
+            return new JsonResponse(['error' => 'Rate limit exceeded'], Response::HTTP_TOO_MANY_REQUESTS);
+        }
 
-        $offer = null;
-        $offerId = $data['offerId'] ?? null;
-        if (null !== $offerId) {
-            /** @var \Abderrahim\SyliusUpsellPlugin\Entity\UpsellOffer|null $offer */
-            $offer = $this->offerRepository->find((int) $offerId);
+        /** @var ChannelInterface $channel */
+        $channel = $this->channelContext->getChannel();
+
+        if (null === $this->productRepository->findOneByChannelAndCode($channel, $productCode)) {
+            return new JsonResponse(['error' => 'Invalid data'], Response::HTTP_BAD_REQUEST);
         }
 
         $impression = $this->analyticsService->recordImpression(
-            $type,
-            $orderToken,
+            UpsellImpression::TYPE_FBT,
+            null,
             $productCode,
-            $channelCode,
-            $offer,
+            $channel->getCode() ?? '',
         );
 
         $this->entityManager->flush();
 
-        // Increment session counter
-        $session->set('upsell_impression_count', $count + 1);
-
-        // Store impression ID in session for FBT accept tracking
-        $fbtImpressionIds = $session->get('upsell_fbt_impression_ids', []);
-        $fbtImpressionIds[] = $impression->getId();
-        $session->set('upsell_fbt_impression_ids', $fbtImpressionIds);
+        $impressions[$productCode] = $impression->getId();
+        $session->set(self::SESSION_KEY, $impressions);
 
         return new JsonResponse(['impressionId' => $impression->getId()]);
     }

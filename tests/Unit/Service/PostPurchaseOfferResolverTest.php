@@ -54,6 +54,29 @@ final class PostPurchaseOfferResolverTest extends TestCase
         self::assertSame($offer, $this->resolver->resolve($order));
     }
 
+    public function testSkipsExcludedOffers(): void
+    {
+        $order = $this->createOrderWithProductIds([1]);
+
+        $offerProduct = $this->createMock(ProductInterface::class);
+        $offerProduct->method('getId')->willReturn(99);
+        $offerProduct->method('isEnabled')->willReturn(true);
+
+        $declined = $this->createMock(UpsellOffer::class);
+        $declined->method('getId')->willReturn(7);
+        $declined->method('getOfferProduct')->willReturn($offerProduct);
+
+        $next = $this->createMock(UpsellOffer::class);
+        $next->method('getId')->willReturn(8);
+        $next->method('getOfferProduct')->willReturn($offerProduct);
+
+        $this->offerRepository
+            ->method('findMatchingOffers')
+            ->willReturn([$declined, $next]);
+
+        self::assertSame($next, $this->resolver->resolve($order, [7]));
+    }
+
     public function testExcludesProductsAlreadyInOrder(): void
     {
         $order = $this->createOrderWithProductIds([1, 5]);

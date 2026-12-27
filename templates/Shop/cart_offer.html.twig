@@ -1,0 +1,52 @@
+{% import '@SyliusShop/shared/macro/money.html.twig' as money %}
+
+{% set cartOffer = upsell_cart_offer() %}
+
+{% if cartOffer %}
+    {% set offer = cartOffer.offer %}
+    {% set product = offer.offerProduct %}
+    {% set ctl = 'abderrahimghazali--sylius-upsell-plugin--cart-offer' %}
+    <div class="bg-light rounded-3 p-3 mb-4 d-flex flex-wrap align-items-center gap-3"
+         data-controller="{{ ctl }}"
+         data-{{ ctl }}-shown-url-value="{{ path('abderrahim_sylius_upsell_shop_offer_shown', {'offerId': offer.id}) }}"
+         data-{{ ctl }}-accept-url-value="{{ path('abderrahim_sylius_upsell_shop_accept', {'offerId': offer.id}) }}"
+         data-{{ ctl }}-decline-url-value="{{ path('abderrahim_sylius_upsell_shop_decline', {'offerId': offer.id}) }}"
+         data-{{ ctl }}-csrf-value="{{ csrf_token('upsell_offer') }}">
+
+        <a class="flex-shrink-0 overflow-hidden bg-white rounded-2" style="width: 64px; aspect-ratio: 3/4;"
+           href="{{ path('sylius_shop_product_show', {'slug': product.slug}) }}">
+            {{ component('sylius_shop:main_image', { product: product, class: 'w-100 h-100 object-fit-cover' }) }}
+        </a>
+
+        <div class="flex-grow-1" style="min-width: 12rem;">
+            {% if offer.headline %}
+                <div class="fw-medium">{{ offer.headline }}</div>
+            {% endif %}
+            {% if offer.body %}
+                <div class="text-body-secondary small">{{ offer.body }}</div>
+            {% endif %}
+            <div class="mt-1">
+                <a class="link-reset" href="{{ path('sylius_shop_product_show', {'slug': product.slug}) }}">{{ product.name }}</a>
+                {% if offer.discountPercent > 0 %}
+                    <span class="text-body-secondary text-decoration-line-through ms-2">{{ money.convertAndFormat(cartOffer.originalPrice) }}</span>
+                {% endif %}
+                <span class="fw-medium ms-1">{{ money.convertAndFormat(cartOffer.discountedPrice) }}</span>
+                {% if offer.discountPercent > 0 %}
+                    <span class="badge text-bg-danger ms-1">-{{ offer.discountPercent }}%</span>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-primary"
+                    data-{{ ctl }}-target="accept"
+                    data-action="click->{{ ctl }}#accept">
+                {{ offer.ctaLabel ?: 'upsell.shop.offer_accept'|trans }}
+            </button>
+            <button type="button" class="btn btn-link link-secondary"
+                    data-action="click->{{ ctl }}#decline">
+                {{ offer.declineLabel ?: 'upsell.shop.offer_decline'|trans }}
+            </button>
+        </div>
+    </div>
+{% endif %}

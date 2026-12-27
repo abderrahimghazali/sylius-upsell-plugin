@@ -34,23 +34,39 @@ final class SyliusUpsellExtension extends Extension implements PrependExtensionI
             ],
         ]);
 
-        $container->prependExtensionConfig('sylius_twig_hooks', [
-            'hooks' => [
-                // Phase 1: FBT on product page
-                'sylius_shop.product.show.content.after' => [
-                    'upsell_frequently_bought_together' => [
-                        'template' => '@SyliusUpsellPlugin/Shop/frequently_bought_together.html.twig',
-                        'priority' => 10,
-                    ],
-                ],
-                // Phase 2: Upsell modal on checkout complete page
-                'sylius_shop.checkout.complete.content' => [
-                    'upsell_post_purchase_offer' => [
-                        'template' => '@SyliusUpsellPlugin/Shop/post_purchase_offer.html.twig',
-                        'priority' => 50,
-                    ],
+        $hooks = [
+            // FBT on the product page, right below the add-to-cart form
+            'sylius_shop.product.show.content.info.summary' => [
+                'upsell_frequently_bought_together' => [
+                    'template' => '@SyliusUpsellPlugin/Shop/frequently_bought_together.html.twig',
+                    'priority' => 50,
                 ],
             ],
-        ]);
+            // Upsell offer on the cart page, between the items and the coupon field
+            'sylius_shop.cart.index.content.form.sections.general#left' => [
+                'upsell_offer' => [
+                    'template' => '@SyliusUpsellPlugin/Shop/cart_offer.html.twig',
+                    'priority' => 150,
+                ],
+            ],
+        ];
+
+        // FBT relations tab on the admin product form
+        foreach (['create', 'update'] as $action) {
+            $hooks[sprintf('sylius_admin.product.%s.content.form.side_navigation', $action)] = [
+                'upsell' => [
+                    'template' => '@SyliusUpsellPlugin/Admin/product/form/side_navigation/upsell.html.twig',
+                    'priority' => 50,
+                ],
+            ];
+            $hooks[sprintf('sylius_admin.product.%s.content.form.sections', $action)] = [
+                'upsell' => [
+                    'template' => '@SyliusUpsellPlugin/Admin/product/form/sections/upsell.html.twig',
+                    'priority' => 50,
+                ],
+            ];
+        }
+
+        $container->prependExtensionConfig('sylius_twig_hooks', ['hooks' => $hooks]);
     }
 }

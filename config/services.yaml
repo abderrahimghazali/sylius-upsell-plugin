@@ -31,6 +31,16 @@ services:
 
     Abderrahim\SyliusUpsellPlugin\EventListener\ProductFormListener: ~
 
+    Abderrahim\SyliusUpsellPlugin\Controller\Shop\FbtController:
+        public: true
+        arguments:
+            $pricesCalculator: '@sylius.calculator.product_variant_price'
+            $availabilityChecker: '@sylius.checker.inventory.availability'
+            $cartContext: '@sylius.context.cart'
+            $orderModifier: '@sylius.modifier.order'
+            $orderItemQuantityModifier: '@sylius.modifier.order_item_quantity'
+            $orderItemFactory: '@sylius.factory.order_item'
+
     Abderrahim\SyliusUpsellPlugin\Controller\Admin\UpsellConfigurationController:
         public: true
 
@@ -49,10 +59,21 @@ services:
         public: true
         arguments:
             $cartContext: '@sylius.context.cart'
-            $orderModifier: '@sylius.modifier.order'
+            $orderProcessor: '@sylius.order_processing.order_processor'
             $orderItemQuantityModifier: '@sylius.modifier.order_item_quantity'
             $orderItemFactory: '@sylius.factory.order_item'
-            $csrfTokenManager: '@security.csrf.token_manager'
+
+    Abderrahim\SyliusUpsellPlugin\Service\CartOfferProvider:
+        arguments:
+            $cartContext: '@sylius.context.cart'
+            $availabilityChecker: '@sylius.checker.inventory.availability'
+
+    Abderrahim\SyliusUpsellPlugin\OrderProcessing\DiscountedItemQuantityProcessor:
+        arguments:
+            $orderItemQuantityModifier: '@sylius.modifier.order_item_quantity'
+            $orderItemFactory: '@sylius.factory.order_item'
+        tags:
+            - { name: sylius.order_processor, priority: 55 }
 
     # Phase 3 — Analytics
     Abderrahim\SyliusUpsellPlugin\Repository\UpsellImpressionRepository: ~

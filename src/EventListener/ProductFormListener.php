@@ -16,6 +16,10 @@ use Symfony\Component\HttpFoundation\RequestStack;
 #[AsEventListener(event: 'sylius.product.pre_create', method: 'onProductPreUpdate')]
 final class ProductFormListener
 {
+    public const REQUEST_ATTRIBUTE = '_upsell_relations';
+
+    public const MAX_RELATIONS = 100;
+
     public function __construct(
         private readonly UpsellRelationRepository $upsellRelationRepository,
         private readonly EntityManagerInterface $entityManager,
@@ -28,42 +32,37 @@ final class ProductFormListener
         $product = $event->getSubject();
         $request = $this->requestStack->getCurrentRequest();
 
-        if (null === $request) {
+        // Only sync when the product form carrying the relations field was submitted
+        if (null === $request || !$request->attributes->has(self::REQUEST_ATTRIBUTE)) {
             return;
         }
 
-        $formData = $request->request->all();
-        $upsellData = $formData['sylius_product']['upsellRelations'] ?? [];
+        /** @var iterable<UpsellRelation> $submitted */
+        $submitted = $request->attributes->get(self::REQUEST_ATTRIBUTE);
 
-        // Remove existing relations
-        $existingRelations = $this->upsellRelationRepository->findBySourceProduct($product, 100);
-        foreach ($existingRelations as $relation) {
-            $this->entityManager->remove($relation);
+        $kept = [];
+        $seenProducts = [];
+        foreach ($submitted as $relation) {
+            $relatedProduct = $relation->getRelatedProduct();
+            if (null === $relatedProduct || $relatedProduct === $product || \in_array($relatedProduct, $seenProducts, true)) {
+                continue;
+            }
+
+            $seenProducts[] = $relatedProduct;
+            $relation->setSourceProduct($product);
+            $relation->setPosition(\count($kept));
+            $this->entityManager->persist($relation);
+            $kept[] = $relation;
         }
 
-        // Persist new relations
-        $position = 0;
-        foreach ($upsellData as $data) {
-            if (empty($data['relatedProduct'])) {
-                continue;
+        if (null === $product->getId()) {
+            return;
+        }
+
+        foreach ($this->upsellRelationRepository->findBySourceProduct($product, self::MAX_RELATIONS) as $existing) {
+            if (!\in_array($existing, $kept, true)) {
+                $this->entityManager->remove($existing);
             }
-
-            $relation = new UpsellRelation();
-            $relation->setSourceProduct($product);
-
-            $relatedProduct = $this->entityManager->getRepository(\Sylius\Component\Core\Model\Product::class)
-                ->find((int) $data['relatedProduct']);
-
-            if (null === $relatedProduct) {
-                continue;
-            }
-
-            $relation->setRelatedProduct($relatedProduct);
-            $relation->setPosition($position++);
-            $discount = !empty($data['discount']) ? max(0, min(100, (int) $data['discount'])) : null;
-            $relation->setDiscount($discount);
-
-            $this->entityManager->persist($relation);
         }
     }
 }

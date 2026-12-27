@@ -37,7 +37,6 @@ upsell:
         min_co_purchase_threshold: "Seuil minimum d'achats conjoints"
         max_products_shown: 'Nombre maximum de produits affichés'
         section_title: 'Titre de la section'
-        show_discount_badge: 'Afficher les badges de réduction'
         fallback_strategy: 'Stratégie de repli'
         strategy_algorithmic: 'Algorithmique (détection automatique depuis les commandes)'
         strategy_manual_only: 'Manuel uniquement'
@@ -58,4 +57,8 @@ upsell:
         add_this_item: 'Ajouter cet article'
         add_items_to_cart: 'Ajouter %count% article(s) au panier'
         added_to_cart: 'Les articles ont été ajoutés à votre panier !'
+        total_price: 'Prix total'
+        add_selected_to_cart: 'Ajouter la sélection au panier'
+        offer_accept: 'Ajouter au panier'
+        offer_decline: 'Non merci'
         adding: 'Ajout en cours...'

@@ -1,88 +1,65 @@
-{% set fbtProducts = upsell_frequently_bought_together(product) %}
+{% import '@SyliusShop/shared/macro/money.html.twig' as money %}
+
+{% set product = hookable_metadata.context.product %}
 {% set config = upsell_configuration() %}
 
-{% if fbtProducts|length > 0 and config.enabled %}
-    <div class="ui segment"
-         data-controller="abderrahimghazali--sylius-upsell-plugin--fbt"
-         data-abderrahimghazali--sylius-upsell-plugin--fbt-add-to-cart-url-value="{{ path('sylius_shop_api_cart_add_item', {'tokenValue': sylius.cart.tokenValue|default('')}) }}"
-         data-abderrahimghazali--sylius-upsell-plugin--fbt-token-value="{{ sylius.cart.tokenValue|default('') }}"
-         data-abderrahimghazali--sylius-upsell-plugin--fbt-impression-url-value="{{ path('abderrahim_sylius_upsell_shop_impression') }}"
-         data-abderrahimghazali--sylius-upsell-plugin--fbt-impression-csrf-value="{{ csrf_token('upsell_impression') }}"
-         data-abderrahimghazali--sylius-upsell-plugin--fbt-product-codes-value="{{ product.code|default('') }}">
+{% set items = [] %}
+{% set total = 0 %}
+{% for fbtProduct in upsell_frequently_bought_together(product) %}
+    {% set variant = fbtProduct|sylius_resolve_variant %}
+    {% if variant and variant.channelPricingForChannel(sylius.channel) %}
+        {% set price = variant|sylius_calculate_price({'channel': sylius.channel})|sylius_convert_money(sylius.channel.baseCurrency.code, sylius.currencyCode) %}
+        {% set items = items|merge([{product: fbtProduct, variant: variant, price: price}]) %}
+        {% set total = total + price %}
+    {% endif %}
+{% endfor %}
 
-        <h3 class="ui header">
-            {{ config.sectionTitle|trans }}
-        </h3>
+{% if items|length > 0 and config.enabled %}
+    {% set fbt = 'abderrahimghazali--sylius-upsell-plugin--fbt' %}
+    <div class="border rounded-3 p-4 mb-4"
+         data-controller="{{ fbt }}"
+         data-{{ fbt }}-add-to-cart-url-value="{{ path('abderrahim_sylius_upsell_shop_fbt_add') }}"
+         data-{{ fbt }}-add-to-cart-csrf-value="{{ csrf_token('upsell_fbt') }}"
+         data-{{ fbt }}-impression-url-value="{{ path('abderrahim_sylius_upsell_shop_impression') }}"
+         data-{{ fbt }}-impression-csrf-value="{{ csrf_token('upsell_impression') }}"
+         data-{{ fbt }}-product-codes-value="{{ product.code|default('') }}"
+         data-{{ fbt }}-currency-value="{{ sylius.currencyCode }}"
+         data-{{ fbt }}-locale-value="{{ sylius.localeCode|replace({'_': '-'}) }}">
 
-        <div class="ui stackable four column grid">
-            {% for item in fbtProducts %}
-                {% set fbtProduct = item.product %}
-                {% set discount = item.discount %}
-                {% set defaultVariant = fbtProduct.variants|first %}
+        <h2 class="h5 mb-3">{{ config.sectionTitle|trans }}</h2>
 
-                <div class="column">
-                    <div class="ui fluid card">
-                        {% set image = fbtProduct.imagesByType('main')|first %}
-                        {% if image %}
-                            <div class="image">
-                                <img src="{{ image.path|imagine_filter('sylius_shop_product_thumbnail') }}"
-                                     alt="{{ fbtProduct.name }}" loading="lazy"/>
+        {% for item in items %}
+            <label class="d-flex align-items-center gap-3 py-2" style="cursor: pointer;" data-{{ fbt }}-target="item">
+                <input type="checkbox"
+                       class="form-check-input flex-shrink-0 m-0"
+                       checked
+                       aria-label="{{ 'upsell.shop.add_this_item'|trans }}: {{ item.product.name }}"
+                       data-{{ fbt }}-target="checkbox"
+                       data-action="change->{{ fbt }}#toggle"
+                       data-variant-code="{{ item.variant.code }}"
+                       data-price="{{ item.price }}"/>
+                <span class="flex-shrink-0 overflow-hidden bg-light rounded-2" style="width: 48px; aspect-ratio: 3/4;">
+                    {{ component('sylius_shop:main_image', { product: item.product, class: 'w-100 h-100 object-fit-cover' }) }}
+                </span>
+                <a class="link-reset flex-grow-1 text-break" href="{{ path('sylius_shop_product_show', {'slug': item.product.slug}) }}">
+                    {{ item.product.name }}
+                </a>
+                <span class="fw-medium text-nowrap">{{ money.format(item.price, sylius.currencyCode) }}</span>
+            </label>
+        {% endfor %}
 
-                                {% if discount and config.showDiscountBadge %}
-                                    <div class="ui red ribbon label">
-                                        -{{ discount }}%
-                                    </div>
-                                {% endif %}
-                            </div>
-                        {% endif %}
-
-                        <div class="content">
-                            <a class="header" href="{{ path('sylius_shop_product_show', {'slug': fbtProduct.slug}) }}">
-                                {{ fbtProduct.name }}
-                            </a>
-
-                            <div class="meta">
-                                {% if defaultVariant %}
-                                    <span class="price">
-                                        {{ defaultVariant.channelPricings.first.price|sylius_format_money(sylius.channel.baseCurrency.code, sylius.localeCode) }}
-                                    </span>
-
-                                    {% if discount %}
-                                        {% set discountedPrice = (defaultVariant.channelPricings.first.price * (100 - discount) / 100)|round %}
-                                        <span class="ui small green text">
-                                            {{ discountedPrice|sylius_format_money(sylius.channel.baseCurrency.code, sylius.localeCode) }}
-                                        </span>
-                                    {% endif %}
-                                {% endif %}
-                            </div>
-                        </div>
-
-                        <div class="extra content">
-                            <div class="ui checkbox">
-                                <input type="checkbox"
-                                       checked
-                                       data-abderrahimghazali--sylius-upsell-plugin--fbt-target="checkbox"
-                                       data-action="change->abderrahimghazali--sylius-upsell-plugin--fbt#toggle"
-                                       data-variant-code="{{ defaultVariant.code|default('') }}"/>
-                                <label>{{ 'upsell.shop.add_this_item'|trans }}</label>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            {% endfor %}
+        <div class="d-flex justify-content-between align-items-baseline border-top mt-2 pt-3 mb-3">
+            <span class="text-body-secondary">{{ 'upsell.shop.total_price'|trans }}</span>
+            <span class="fs-5 fw-medium" data-{{ fbt }}-target="total">{{ money.format(total, sylius.currencyCode) }}</span>
         </div>
 
-        <div class="ui hidden divider"></div>
-
-        <button class="ui primary button"
-                data-abderrahimghazali--sylius-upsell-plugin--fbt-target="button"
-                data-action="click->abderrahimghazali--sylius-upsell-plugin--fbt#addAllToCart">
-            <i class="cart plus icon"></i>
-            {{ 'upsell.shop.add_items_to_cart'|trans({'%count%': fbtProducts|length}) }}
-            (<span data-abderrahimghazali--sylius-upsell-plugin--fbt-target="count">{{ fbtProducts|length }}</span>)
+        <button type="button" class="btn btn-outline-primary w-100"
+                data-{{ fbt }}-target="button"
+                data-action="click->{{ fbt }}#addAllToCart">
+            {{ 'upsell.shop.add_selected_to_cart'|trans }}
         </button>
 
-        <div class="alert alert-success d-none mt-3" data-abderrahimghazali--sylius-upsell-plugin--fbt-target="confirmation">
+        <div class="alert alert-success d-none mt-3 mb-0" data-{{ fbt }}-target="confirmation">
             {{ 'upsell.shop.added_to_cart'|trans }}
         </div>
     </div>

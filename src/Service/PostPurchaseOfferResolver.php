@@ -15,7 +15,10 @@ final class PostPurchaseOfferResolver
         private readonly UpsellOfferRepository $offerRepository,
     ) {}
 
-    public function resolve(OrderInterface $order): ?UpsellOffer
+    /**
+     * @param int[] $excludedOfferIds
+     */
+    public function resolve(OrderInterface $order, array $excludedOfferIds = []): ?UpsellOffer
     {
         $productIds = $this->extractProductIds($order);
 
@@ -25,6 +28,10 @@ final class PostPurchaseOfferResolver
         );
 
         foreach ($offers as $offer) {
+            if (\in_array($offer->getId(), $excludedOfferIds, true)) {
+                continue;
+            }
+
             // Exclude products already in the completed order
             $offerProductId = $offer->getOfferProduct()?->getId();
             if (null !== $offerProductId && \in_array($offerProductId, $productIds, true)) {

@@ -37,10 +37,6 @@ final class UpsellConfigurationType extends AbstractType
                 'label' => 'upsell.form.section_title',
                 'constraints' => [new Assert\NotBlank()],
             ])
-            ->add('showDiscountBadge', CheckboxType::class, [
-                'label' => 'upsell.form.show_discount_badge',
-                'required' => false,
-            ])
             ->add('fallbackStrategy', ChoiceType::class, [
                 'label' => 'upsell.form.fallback_strategy',
                 'choices' => [

@@ -17,8 +17,6 @@
             </options>
         </field>
 
-        <field name="discount" column="discount" type="integer" nullable="true"/>
-
         <field name="createdAt" column="created_at" type="datetime" nullable="false"/>
 
         <many-to-one field="sourceProduct"

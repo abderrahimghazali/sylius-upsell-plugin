@@ -16,8 +16,6 @@ class UpsellRelation implements UpsellRelationInterface
 
     protected int $position = 0;
 
-    protected ?int $discount = null;
-
     protected ?\DateTimeInterface $createdAt = null;
 
     public function __construct()
@@ -58,16 +56,6 @@ class UpsellRelation implements UpsellRelationInterface
     public function setPosition(int $position): void
     {
         $this->position = $position;
-    }
-
-    public function getDiscount(): ?int
-    {
-        return $this->discount;
-    }
-
-    public function setDiscount(?int $discount): void
-    {
-        $this->discount = $discount;
     }
 
     public function getCreatedAt(): ?\DateTimeInterface

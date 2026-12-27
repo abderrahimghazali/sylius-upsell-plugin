@@ -5,234 +5,145 @@ declare(strict_types=1);
 namespace Abderrahim\SyliusUpsellPlugin\Controller\Shop;
 
 use Abderrahim\SyliusUpsellPlugin\Entity\UpsellImpression;
-use Abderrahim\SyliusUpsellPlugin\Entity\UpsellOffer;
-use Abderrahim\SyliusUpsellPlugin\Repository\UpsellOfferRepository;
-use Abderrahim\SyliusUpsellPlugin\Service\PostPurchaseOfferResolver;
+use Abderrahim\SyliusUpsellPlugin\Service\CartOfferProvider;
 use Abderrahim\SyliusUpsellPlugin\Service\UpsellAnalyticsService;
 use Doctrine\ORM\EntityManagerInterface;
-use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 use Sylius\Component\Channel\Context\ChannelContextInterface;
-use Sylius\Component\Core\Model\ChannelInterface;
 use Sylius\Component\Core\Model\OrderInterface;
-use Sylius\Component\Core\Model\ProductVariantInterface;
+use Sylius\Component\Core\Model\OrderItemInterface;
 use Sylius\Component\Order\Context\CartContextInterface;
 use Sylius\Component\Order\Modifier\OrderItemQuantityModifierInterface;
-use Sylius\Component\Order\Modifier\OrderModifierInterface;
+use Sylius\Component\Order\Processor\OrderProcessorInterface;
 use Sylius\Component\Resource\Factory\FactoryInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
+/**
+ * Endpoints behind the upsell offer card shown on the cart page.
+ */
 final class PostPurchaseController extends AbstractController
 {
+    private const IMPRESSIONS_SESSION_KEY = 'upsell_offer_impressions';
+
     public function __construct(
-        private readonly PostPurchaseOfferResolver $offerResolver,
-        private readonly UpsellOfferRepository $offerRepository,
+        private readonly CartOfferProvider $cartOfferProvider,
         private readonly ChannelContextInterface $channelContext,
         private readonly CartContextInterface $cartContext,
-        private readonly OrderModifierInterface $orderModifier,
+        private readonly OrderProcessorInterface $orderProcessor,
         private readonly OrderItemQuantityModifierInterface $orderItemQuantityModifier,
         private readonly FactoryInterface $orderItemFactory,
         private readonly EntityManagerInterface $entityManager,
         private readonly UpsellAnalyticsService $analyticsService,
-        private readonly CsrfTokenManagerInterface $csrfTokenManager,
-        private readonly RequestStack $requestStack,
-        private readonly CacheManager $imagineCacheManager,
     ) {}
 
-    public function offerAction(int $orderId): JsonResponse
+    public function shownAction(int $offerId, Request $request): Response
     {
-        // The offer endpoint is called from the checkout complete page.
-        // The order ID comes from the Twig template (server-rendered for the current session's cart).
-        // Validate that this order ID matches the current session's cart to prevent IDOR.
-        try {
-            $cart = $this->cartContext->getCart();
-        } catch (\Exception) {
-            return new JsonResponse(null, Response::HTTP_FORBIDDEN);
+        if (!$this->hasValidToken($request)) {
+            return new JsonResponse(['error' => 'Invalid CSRF token'], Response::HTTP_FORBIDDEN);
         }
 
-        if (null === $cart->getId() || $cart->getId() !== $orderId) {
-            return new JsonResponse(null, Response::HTTP_FORBIDDEN);
+        $cartOffer = $this->cartOfferProvider->getOffer();
+        $session = $request->getSession();
+        $impressions = $session->get(self::IMPRESSIONS_SESSION_KEY, []);
+
+        // One impression per offer per session
+        if (null === $cartOffer || $cartOffer['offer']->getId() !== $offerId || isset($impressions[$offerId])) {
+            return new Response(null, Response::HTTP_NO_CONTENT);
         }
 
-        /** @var OrderInterface $order */
-        $order = $cart;
-
-        $offer = $this->offerResolver->resolve($order);
-
-        if (null === $offer) {
-            return new JsonResponse(null, Response::HTTP_NO_CONTENT);
-        }
-
-        $variant = $this->resolveVariant($offer);
-        if (null === $variant) {
-            return new JsonResponse(null, Response::HTTP_NO_CONTENT);
-        }
-
-        /** @var ChannelInterface $channel */
-        $channel = $this->channelContext->getChannel();
-        $channelPricing = $variant->getChannelPricingForChannel($channel);
-        $originalPrice = $channelPricing?->getPrice() ?? 0;
-        $discountedPrice = (int) round($originalPrice * (100 - $offer->getDiscountPercent()) / 100);
-
-        $product = $offer->getOfferProduct();
-        $image = $product?->getImagesByType('main')->first();
-
-        // Record impression
         $impression = $this->analyticsService->recordImpression(
             UpsellImpression::TYPE_POST_PURCHASE,
             null,
-            $product?->getCode() ?? '',
-            $channel->getCode() ?? '',
-            $offer,
+            $cartOffer['offer']->getOfferProduct()?->getCode() ?? '',
+            $this->channelContext->getChannel()->getCode() ?? '',
+            $cartOffer['offer'],
         );
-
         $this->entityManager->flush();
 
-        // Store impression ID and offer ID in session for accept validation
-        $session = $this->requestStack->getSession();
-        $session->set('upsell_impression_id', $impression->getId());
-        $session->set('upsell_offer_id', $offer->getId());
+        $impressions[$offerId] = $impression->getId();
+        $session->set(self::IMPRESSIONS_SESSION_KEY, $impressions);
 
-        $csrfToken = $this->csrfTokenManager->getToken('upsell_accept')->getValue();
-
-        return new JsonResponse([
-            'offerId' => $offer->getId(),
-            'impressionId' => $impression->getId(),
-            'csrfToken' => $csrfToken,
-            'headline' => $offer->getHeadline(),
-            'body' => $offer->getBody(),
-            'ctaLabel' => $offer->getCtaLabel(),
-            'declineLabel' => $offer->getDeclineLabel(),
-            'discountPercent' => $offer->getDiscountPercent(),
-            'product' => [
-                'name' => $product?->getName(),
-                'slug' => $product?->getSlug(),
-                'variantCode' => $variant->getCode(),
-                'originalPrice' => $originalPrice,
-                'discountedPrice' => $discountedPrice,
-                'currency' => $channel->getBaseCurrency()?->getCode(),
-                'image' => $image ? $image->getPath() : null,
-                'imageUrl' => $image ? $this->imagineCacheManager->getBrowserPath((string) $image->getPath(), 'sylius_shop_product_thumbnail') : null,
-            ],
-        ]);
+        return new Response(null, Response::HTTP_NO_CONTENT);
     }
 
     public function acceptAction(int $offerId, Request $request): JsonResponse
     {
-        // Validate CSRF token
-        $token = $request->headers->get('X-CSRF-Token', '');
-        if (!$this->isCsrfTokenValid('upsell_accept', $token)) {
+        if (!$this->hasValidToken($request)) {
             return new JsonResponse(['error' => 'Invalid CSRF token'], Response::HTTP_FORBIDDEN);
         }
 
-        // Validate the offer ID matches the one issued in this session
-        $session = $this->requestStack->getSession();
-        $sessionOfferId = $session->get('upsell_offer_id');
-        if (null === $sessionOfferId || $sessionOfferId !== $offerId) {
-            return new JsonResponse(['error' => 'Invalid offer'], Response::HTTP_FORBIDDEN);
-        }
-
-        // Clear session to prevent replay
-        $impressionId = (int) $session->get('upsell_impression_id', 0);
-        $session->remove('upsell_offer_id');
-        $session->remove('upsell_impression_id');
-
-        /** @var UpsellOffer|null $offer */
-        $offer = $this->offerRepository->find($offerId);
-
-        if (null === $offer || !$offer->isEnabled()) {
+        // The cart must qualify for this offer right now
+        $cartOffer = $this->cartOfferProvider->getOffer();
+        if (null === $cartOffer || $cartOffer['offer']->getId() !== $offerId) {
             return new JsonResponse(['error' => 'Offer not available'], Response::HTTP_GONE);
-        }
-
-        $variant = $this->resolveVariant($offer);
-        if (null === $variant) {
-            return new JsonResponse(['error' => 'Product unavailable'], Response::HTTP_GONE);
         }
 
         /** @var OrderInterface $cart */
         $cart = $this->cartContext->getCart();
 
-        // Ensure cart is still in cart state (not already completed)
-        if ($cart->getState() !== OrderInterface::STATE_CART) {
-            return new JsonResponse(['error' => 'Cart is no longer active'], Response::HTTP_CONFLICT);
-        }
-
-        /** @var ChannelInterface $channel */
-        $channel = $this->channelContext->getChannel();
-
-        $originalPrice = $variant->getChannelPricingForChannel($channel)?->getPrice() ?? 0;
-
-        /** @var \Sylius\Component\Core\Model\OrderItemInterface $orderItem */
+        /** @var OrderItemInterface $orderItem */
         $orderItem = $this->orderItemFactory->createNew();
-        $orderItem->setVariant($variant);
+        $orderItem->setVariant($cartOffer['variant']);
 
-        $revenuePrice = $originalPrice;
-        if ($offer->getDiscountPercent() > 0) {
-            $revenuePrice = (int) round($originalPrice * (100 - $offer->getDiscountPercent()) / 100);
-            $orderItem->setUnitPrice($revenuePrice);
+        if ($cartOffer['offer']->getDiscountPercent() > 0) {
+            $orderItem->setUnitPrice($cartOffer['discountedPrice']);
             $orderItem->setImmutable(true);
         }
 
         $this->orderItemQuantityModifier->modify($orderItem, 1);
-        $this->orderModifier->addToOrder($cart, $orderItem);
+
+        // Added as its own line: OrderModifier::addToOrder() would merge it into a line of the same variant
+        $cart->addItem($orderItem);
+        $this->orderProcessor->process($cart);
+
+        $impressionId = $this->forgetImpression($request, $offerId);
+        if (null !== $impressionId) {
+            $this->analyticsService->recordAccepted($impressionId, $cartOffer['discountedPrice']);
+        }
 
         $this->entityManager->flush();
 
-        // Record accepted impression server-side with actual revenue
-        if ($impressionId > 0) {
-            $this->analyticsService->recordAccepted($impressionId, $revenuePrice);
-            $this->entityManager->flush();
-        }
-
-        // Invalidate CSRF token after use
-        $this->csrfTokenManager->removeToken('upsell_accept');
-
-        return new JsonResponse(['success' => true, 'revenue' => $revenuePrice]);
+        return new JsonResponse(['success' => true, 'revenue' => $cartOffer['discountedPrice']]);
     }
 
-    public function declineAction(Request $request): JsonResponse
+    public function declineAction(int $offerId, Request $request): JsonResponse
     {
-        $token = $request->headers->get('X-CSRF-Token', '');
-        if (!$this->isCsrfTokenValid('upsell_accept', $token)) {
+        if (!$this->hasValidToken($request)) {
             return new JsonResponse(['error' => 'Invalid CSRF token'], Response::HTTP_FORBIDDEN);
         }
 
-        $session = $this->requestStack->getSession();
-        $impressionId = (int) $session->get('upsell_impression_id', 0);
+        $session = $request->getSession();
+        $declined = $session->get(CartOfferProvider::DECLINED_SESSION_KEY, []);
+        if (!\in_array($offerId, $declined, true)) {
+            $declined[] = $offerId;
+            $session->set(CartOfferProvider::DECLINED_SESSION_KEY, \array_slice($declined, -50));
+        }
 
-        // Clear session to prevent replay
-        $session->remove('upsell_offer_id');
-        $session->remove('upsell_impression_id');
-
-        if ($impressionId > 0) {
+        $impressionId = $this->forgetImpression($request, $offerId);
+        if (null !== $impressionId) {
             $this->analyticsService->recordDeclined($impressionId);
             $this->entityManager->flush();
         }
 
-        $this->csrfTokenManager->removeToken('upsell_accept');
-
         return new JsonResponse(['success' => true]);
     }
 
-    private function resolveVariant(UpsellOffer $offer): ?ProductVariantInterface
+    private function hasValidToken(Request $request): bool
     {
-        if (null !== $offer->getOfferVariant()) {
-            return $offer->getOfferVariant();
-        }
+        return $this->isCsrfTokenValid('upsell_offer', $request->headers->get('X-CSRF-Token', ''));
+    }
 
-        $product = $offer->getOfferProduct();
-        if (null === $product) {
-            return null;
-        }
+    private function forgetImpression(Request $request, int $offerId): ?int
+    {
+        $session = $request->getSession();
+        $impressions = $session->get(self::IMPRESSIONS_SESSION_KEY, []);
+        $impressionId = $impressions[$offerId] ?? null;
 
-        $variants = $product->getVariants();
+        unset($impressions[$offerId]);
+        $session->set(self::IMPRESSIONS_SESSION_KEY, $impressions);
 
-        $first = $variants->first();
-
-        return $first instanceof ProductVariantInterface ? $first : null;
+        return null !== $impressionId ? (int) $impressionId : null;
     }
 }

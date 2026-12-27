@@ -25,7 +25,7 @@ final class FrequentlyBoughtTogetherResolver
     ) {}
 
     /**
-     * @return array<array{product: ProductInterface, discount: int|null}>
+     * @return ProductInterface[]
      */
     public function resolve(ProductInterface $product): array
     {
@@ -55,7 +55,7 @@ final class FrequentlyBoughtTogetherResolver
 
     /**
      * @param UpsellRelation[] $relations
-     * @return array<array{product: ProductInterface, discount: int|null}>
+     * @return ProductInterface[]
      */
     private function formatManualResults(array $relations): array
     {
@@ -64,10 +64,7 @@ final class FrequentlyBoughtTogetherResolver
         foreach ($relations as $relation) {
             $relatedProduct = $relation->getRelatedProduct();
             if (null !== $relatedProduct && $relatedProduct->isEnabled()) {
-                $results[] = [
-                    'product' => $relatedProduct,
-                    'discount' => $relation->getDiscount(),
-                ];
+                $results[] = $relatedProduct;
             }
         }
 
@@ -75,49 +72,48 @@ final class FrequentlyBoughtTogetherResolver
     }
 
     /**
-     * @return array<array{product: ProductInterface, discount: int|null}>
+     * @return ProductInterface[]
      */
     private function resolveAlgorithmic(ProductInterface $product, UpsellConfiguration $config): array
     {
         $channelCode = $this->channelContext->getChannel()->getCode();
         $cacheKey = sprintf('product.fbt.%d.%s', $product->getId(), $channelCode);
 
-        return $this->cache->get($cacheKey, function (ItemInterface $item) use ($product, $config): array {
+        /** @var int[] $productIds */
+        $productIds = $this->cache->get($cacheKey, function (ItemInterface $item) use ($product, $config): array {
             $item->expiresAfter(3600);
 
             $coPurchased = $this->upsellRelationRepository->findCoPurchasedProducts(
                 $product,
                 $config->getMinCoPurchaseThreshold(),
                 $config->getMaxProductsShown(),
+                $this->channelContext->getChannel(),
             );
 
-            $productIds = array_map(fn(array $row) => (int) $row['product_id'], $coPurchased);
-
-            if ([] === $productIds) {
-                return [];
-            }
-
-            /** @var ProductInterface[] $products */
-            $products = $this->productRepository->findBy(['id' => $productIds]);
-
-            // Index by ID to preserve co-purchase ranking order
-            $indexed = [];
-            foreach ($products as $p) {
-                $indexed[$p->getId()] = $p;
-            }
-
-            $results = [];
-            foreach ($productIds as $id) {
-                $relatedProduct = $indexed[$id] ?? null;
-                if (null !== $relatedProduct && $relatedProduct->isEnabled()) {
-                    $results[] = [
-                        'product' => $relatedProduct,
-                        'discount' => null,
-                    ];
-                }
-            }
-
-            return $results;
+            return array_map(fn(array $row) => (int) $row['product_id'], $coPurchased);
         });
+
+        if ([] === $productIds) {
+            return [];
+        }
+
+        /** @var ProductInterface[] $products */
+        $products = $this->productRepository->findBy(['id' => $productIds]);
+
+        // Index by ID to preserve co-purchase ranking order
+        $indexed = [];
+        foreach ($products as $p) {
+            $indexed[$p->getId()] = $p;
+        }
+
+        $results = [];
+        foreach ($productIds as $id) {
+            $relatedProduct = $indexed[$id] ?? null;
+            if (null !== $relatedProduct && $relatedProduct->isEnabled()) {
+                $results[] = $relatedProduct;
+            }
+        }
+
+        return $results;
     }
 }

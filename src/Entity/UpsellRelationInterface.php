@@ -21,9 +21,5 @@ interface UpsellRelationInterface extends ResourceInterface
 
     public function setPosition(int $position): void;
 
-    public function getDiscount(): ?int;
-
-    public function setDiscount(?int $discount): void;
-
     public function getCreatedAt(): ?\DateTimeInterface;
 }

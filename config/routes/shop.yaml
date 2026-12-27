@@ -4,13 +4,13 @@ abderrahim_sylius_upsell_shop_impression:
         _controller: Abderrahim\SyliusUpsellPlugin\Controller\Shop\ImpressionController::recordAction
     methods: [POST]
 
-abderrahim_sylius_upsell_shop_offer:
-    path: /upsell/offer/{orderId}
+abderrahim_sylius_upsell_shop_offer_shown:
+    path: /upsell/shown/{offerId}
     defaults:
-        _controller: Abderrahim\SyliusUpsellPlugin\Controller\Shop\PostPurchaseController::offerAction
-    methods: [GET]
+        _controller: Abderrahim\SyliusUpsellPlugin\Controller\Shop\PostPurchaseController::shownAction
+    methods: [POST]
     requirements:
-        orderId: \d+
+        offerId: \d+
 
 abderrahim_sylius_upsell_shop_accept:
     path: /upsell/accept/{offerId}
@@ -21,7 +21,15 @@ abderrahim_sylius_upsell_shop_accept:
         offerId: \d+
 
 abderrahim_sylius_upsell_shop_decline:
-    path: /upsell/decline
+    path: /upsell/decline/{offerId}
     defaults:
         _controller: Abderrahim\SyliusUpsellPlugin\Controller\Shop\PostPurchaseController::declineAction
+    methods: [POST]
+    requirements:
+        offerId: \d+
+
+abderrahim_sylius_upsell_shop_fbt_add:
+    path: /upsell/fbt/add
+    defaults:
+        _controller: Abderrahim\SyliusUpsellPlugin\Controller\Shop\FbtController::addAction
     methods: [POST]

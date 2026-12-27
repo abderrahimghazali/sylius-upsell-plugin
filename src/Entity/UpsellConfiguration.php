@@ -16,13 +16,11 @@ class UpsellConfiguration
 
     protected int $minCoPurchaseThreshold = 3;
 
-    protected int $maxProductsShown = 4;
+    protected int $maxProductsShown = 3;
 
     protected string $sectionTitle = 'Frequently bought together';
 
-    protected bool $showDiscountBadge = true;
-
-    protected string $fallbackStrategy = self::FALLBACK_ALGORITHMIC;
+    protected string $fallbackStrategy = self::FALLBACK_MANUAL_ONLY;
 
     public function getId(): ?int
     {
@@ -67,16 +65,6 @@ class UpsellConfiguration
     public function setSectionTitle(string $title): void
     {
         $this->sectionTitle = $title;
-    }
-
-    public function isShowDiscountBadge(): bool
-    {
-        return $this->showDiscountBadge;
-    }
-
-    public function setShowDiscountBadge(bool $show): void
-    {
-        $this->showDiscountBadge = $show;
     }
 
     public function getFallbackStrategy(): string

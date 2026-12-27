@@ -1,0 +1,27 @@
+{% set relations = hookable_metadata.context.form.upsellRelations %}
+
+<div class="tab-pane {% if hookable_metadata.configuration.active|default(false) %}show active{% endif %}" id="product-upsell" role="tabpanel" tabindex="0">
+    <div class="card mb-3">
+        <div class="card-header">
+            <h2 class="card-title">
+                {{ 'upsell.shop.frequently_bought_together'|trans }}
+            </h2>
+        </div>
+        <div class="card-body">
+            {% for relation_form in relations %}
+                <div class="row align-items-end mb-3" {{ sylius_test_html_attribute('upsell-relation') }}>
+                    <div class="col">
+                        {{ form_row(relation_form.relatedProduct) }}
+                    </div>
+                    <div class="col-auto mb-3">
+                        {{ form_widget(relation_form.vars.button_delete, { label: 'sylius.ui.delete'|trans, attr: { class: 'btn btn-outline-danger' }}) }}
+                    </div>
+                </div>
+            {% endfor %}
+
+            <div class="d-grid gap-2">
+                {{ form_widget(relations.vars.button_add, { label: 'sylius.ui.add'|trans, attr: { class: 'btn btn-outline-primary' }}) }}
+            </div>
+        </div>
+    </div>
+</div>

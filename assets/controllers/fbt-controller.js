@@ -1,19 +1,21 @@
 import { Controller } from '@hotwired/stimulus';
 
 export default class extends Controller {
-    static targets = ['checkbox', 'button', 'count', 'confirmation'];
+    static targets = ['checkbox', 'item', 'button', 'total', 'confirmation'];
 
     static values = {
         addToCartUrl: String,
-        token: String,
+        addToCartCsrf: String,
         impressionUrl: String,
         impressionCsrf: String,
         productCodes: String,
+        currency: String,
+        locale: String,
     };
 
     connect() {
         this.updateButton();
-        this.trackImpression('shown');
+        this.trackImpression();
     }
 
     toggle() {
@@ -22,10 +24,24 @@ export default class extends Controller {
 
     updateButton() {
         const checked = this.getCheckedItems();
-        const count = checked.length;
+        const total = checked.reduce((sum, cb) => sum + Number(cb.dataset.price || 0), 0);
 
-        this.countTarget.textContent = count;
-        this.buttonTarget.disabled = count === 0;
+        this.checkboxTargets.forEach((cb, index) => {
+            this.itemTargets[index]?.classList.toggle('opacity-50', !cb.checked);
+        });
+        this.totalTarget.textContent = this.formatMoney(total);
+        this.buttonTarget.disabled = checked.length === 0;
+    }
+
+    formatMoney(amount) {
+        try {
+            return new Intl.NumberFormat(this.localeValue || 'en', {
+                style: 'currency',
+                currency: this.currencyValue,
+            }).format(amount / 100);
+        } catch (e) {
+            return `${this.currencyValue} ${(amount / 100).toFixed(2)}`;
+        }
     }
 
     getCheckedItems() {
@@ -45,34 +61,22 @@ export default class extends Controller {
         this.buttonTarget.classList.add('loading');
 
         try {
-            const promises = checked.map((cb) => {
-                const variantCode = cb.dataset.variantCode;
-                const quantity = 1;
-
-                return fetch(this.addToCartUrlValue, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/ld+json',
-                        Accept: 'application/ld+json',
-                    },
-                    body: JSON.stringify({
-                        productVariant: `/api/v2/shop/product-variants/${variantCode}`,
-                        quantity: quantity,
-                    }),
-                });
+            const response = await fetch(this.addToCartUrlValue, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-Token': this.addToCartCsrfValue || '',
+                },
+                body: JSON.stringify({
+                    productCode: this.productCodesValue || '',
+                    variantCodes: checked.map((cb) => cb.dataset.variantCode),
+                }),
             });
 
-            const responses = await Promise.all(promises);
-            const allOk = responses.every((r) => r.ok);
-
-            if (allOk) {
-                this.trackImpression('accepted');
+            if (response.ok) {
                 this.showConfirmation();
             } else {
-                console.error(
-                    'Some items could not be added to cart',
-                    responses,
-                );
+                console.error('Items could not be added to cart', response);
             }
         } catch (error) {
             console.error('Failed to add items to cart:', error);
@@ -90,17 +94,13 @@ export default class extends Controller {
         }, 3000);
     }
 
-    trackImpression(action) {
+    trackImpression() {
         if (!this.impressionUrlValue) return;
 
         fetch(this.impressionUrlValue, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': this.impressionCsrfValue || '' },
-            body: JSON.stringify({
-                type: 'fbt',
-                productCode: this.productCodesValue || '',
-                action: action,
-            }),
+            body: JSON.stringify({ productCode: this.productCodesValue || '' }),
         }).catch(() => {});
     }
 }

@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Upgrading: add `cart-offer` (replacing `post-purchase`) to `assets/shop/controllers.json`, rebuild assets, and run a migration (`upsell_relation.discount` and `upsell_configuration.show_discount_badge` are dropped).
+
+### Changed
+
+- The upsell offer is now a card on the cart page instead of a modal that intercepted "Place order"; declined offers stay hidden for the session
+- Frequently Bought Together sits below the add-to-cart form as a compact list with a total; new installs show 3 hand-picked products and no longer fall back to co-purchase detection unless enabled
+- Removed the relation discount and the "show discount badges" setting, which were never applied to the cart
+
+### Fixed
+
+- Frequently Bought Together now renders on the product page (it was attached to a hook that does not exist) and adds items through a new shop endpoint instead of a missing API route
+- FBT relations can be managed from a tab on the admin product form; saving a product no longer deletes its relations
+- Upsell offer: the cart is re-checked against the offer when it is accepted, the discounted line stays at one unit, and offers without a channel price or stock are skipped
+- Impressions: accepting no longer records a second "shown" row, FBT acceptance is recorded server-side
+- Co-purchase suggestions are limited to the current channel and cached as product ids
+
 ## [2.1.0] - 2026-03-28
 
 ### Added

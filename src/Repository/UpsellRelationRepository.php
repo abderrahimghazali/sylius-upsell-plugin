@@ -7,6 +7,7 @@ namespace Abderrahim\SyliusUpsellPlugin\Repository;
 use Abderrahim\SyliusUpsellPlugin\Entity\UpsellRelation;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
+use Sylius\Component\Channel\Model\ChannelInterface;
 use Sylius\Component\Core\Model\ProductInterface;
 
 /**
@@ -42,6 +43,7 @@ class UpsellRelationRepository extends ServiceEntityRepository
         ProductInterface $product,
         int $minThreshold = 3,
         int $limit = 4,
+        ?ChannelInterface $channel = null,
     ): array {
         $em = $this->getEntityManager();
         $conn = $em->getConnection();
@@ -50,6 +52,8 @@ class UpsellRelationRepository extends ServiceEntityRepository
         $variantTable = $em->getClassMetadata(\Sylius\Component\Core\Model\ProductVariant::class)->getTableName();
         $orderTable = $em->getClassMetadata(\Sylius\Component\Core\Model\Order::class)->getTableName();
         $productTable = $em->getClassMetadata(\Sylius\Component\Core\Model\Product::class)->getTableName();
+
+        $channelFilter = null !== $channel ? 'AND o.channel_id = :channelId' : '';
 
         $sql = <<<SQL
             SELECT pv2.product_id AS product_id, COUNT(DISTINCT oi1.order_id) AS purchase_count
@@ -62,6 +66,7 @@ class UpsellRelationRepository extends ServiceEntityRepository
             WHERE pv1.product_id = :productId
               AND pv2.product_id != :productId
               AND o.state = 'fulfilled'
+              {$channelFilter}
               AND p.enabled = :enabled
               AND (pv2.tracked = :notTracked OR pv2.on_hand > 0)
             GROUP BY pv2.product_id
@@ -70,13 +75,18 @@ class UpsellRelationRepository extends ServiceEntityRepository
             LIMIT :limit
         SQL;
 
-        $result = $conn->executeQuery($sql, [
+        $params = [
             'productId' => $product->getId(),
             'threshold' => $minThreshold,
             'limit' => $limit,
             'enabled' => true,
             'notTracked' => false,
-        ], [
+        ];
+        if (null !== $channel) {
+            $params['channelId'] = $channel->getId();
+        }
+
+        $result = $conn->executeQuery($sql, $params, [
             'productId' => \Doctrine\DBAL\ParameterType::INTEGER,
             'threshold' => \Doctrine\DBAL\ParameterType::INTEGER,
             'limit' => \Doctrine\DBAL\ParameterType::INTEGER,

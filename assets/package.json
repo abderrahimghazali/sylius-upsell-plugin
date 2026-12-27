@@ -9,8 +9,8 @@
                 "fetch": "eager",
                 "enabled": true
             },
-            "post-purchase": {
-                "main": "controllers/post-purchase-controller.js",
+            "cart-offer": {
+                "main": "controllers/cart-offer-controller.js",
                 "fetch": "eager",
                 "enabled": true
             }

@@ -25,7 +25,7 @@
 
         <field name="maxProductsShown" column="max_products_shown" type="integer" nullable="false">
             <options>
-                <option name="default">4</option>
+                <option name="default">3</option>
             </options>
         </field>
 
@@ -35,15 +35,9 @@
             </options>
         </field>
 
-        <field name="showDiscountBadge" column="show_discount_badge" type="boolean" nullable="false">
-            <options>
-                <option name="default">1</option>
-            </options>
-        </field>
-
         <field name="fallbackStrategy" column="fallback_strategy" type="string" length="50" nullable="false">
             <options>
-                <option name="default">algorithmic</option>
+                <option name="default">manual_only</option>
             </options>
         </field>
 
