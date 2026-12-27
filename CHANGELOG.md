@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-28
+
 Upgrading: add `cart-offer` (replacing `post-purchase`) to `assets/shop/controllers.json`, rebuild assets, and run a migration (`upsell_relation.discount` and `upsell_configuration.show_discount_badge` are dropped).
 
 ### Changed
